@@ -4,26 +4,39 @@
 
 int ressourcePartagee;
 
+Semaphore exmut(1);
+Semaphore exec(1);
+
+
 void lecteur(int numLecteur){
+  exec.P(1);
   for (int i = 0; i < 4; i++){
     std::cout << "Lecteur n° " << numLecteur << " en cours " << endl;
     this_thread::sleep_for(chrono::milliseconds(rand() % 20000) );
+    exmut.P(1);
     std::cout << "        Valeur lue = " << ressourcePartagee << "  " << endl;
+    exmut.V(1);
   }
+  exec.V(1);
 }
 
 void ecrivain(int numEcrivain){
+  exec.P(1);
   int x;
   for (int i = 0; i < 4; i++){
+    exmut.P(1);
     std::cout << "Ecrivain n° " << numEcrivain << " en cours " << endl;
     x = ressourcePartagee;
     this_thread::sleep_for(chrono::milliseconds(rand() % 20000) );
     std::cout << "valeur à incrémenter de la ressourcePartagee = " << x << "  " << endl;
     ressourcePartagee = x+1 ;
+    exmut.V(1);
   }
+  exec.V(1);
 }
 
 int main() {
+
   const int nbr = 8;
   std::thread r[nbr];
   std::thread w[nbr];
