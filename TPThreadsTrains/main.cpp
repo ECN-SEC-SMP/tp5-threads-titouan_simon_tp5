@@ -4,45 +4,82 @@
 #include <condition_variable> 
 #include "Controleur.hpp" 
 
-std::mutex mtx;
+using namespace std;
+
+std::mutex mtx;       
+std::mutex printMtx;      
 std::condition_variable cv;
-Controleur ctrl(0);   // LE PROCESSUS CONTROLEUR
+Controleur ctrl(0);
 
-// TrainAB 
+// TrainAB : Circule de A vers B
 void circuleAB(int numTrain){
-  std::cout << "Train n° " << numTrain << " arrive en A vers B " << endl;
-  this_thread::sleep_for(chrono::milliseconds(rand() % 1000) );
-  std::unique_lock<std::mutex> lck(mtx);
-    cv.wait(lck,[numTrain]{return ctrl.controlinEnA(numTrain);}); // ATTENTE D'AUTORISATION DE CIRCULER
-    lck.unlock();
-  // DEBUT DU PARCOURS A->B
-  std::cout << "Train n° "<< numTrain << " circule de A vers B  >>>>>> " << endl;
-  this_thread::sleep_for(chrono::milliseconds(rand() % 100) );
 
-  // FIN DU PARCOURS A->B
-  std::cout << "Train n° " << numTrain << " quitte le tronçon de voie unique " << endl;
-    lck.lock();
-  ctrl.controloutEnB(numTrain);  // SIGNAL DE SORTIE AU CONTROLEUR
-    lck.unlock();
+  {
+    std::lock_guard<std::mutex> lk(printMtx);
+    cout << "Train n° " << numTrain << " arrive en A vers B " << endl;
+  }
+
+  this_thread::sleep_for(chrono::milliseconds(rand() % 1000));
+  
+  // Demande d'accès 
+  std::unique_lock<std::mutex> lck(mtx);
+  cv.wait(lck, [numTrain]{ return ctrl.controlinEnA(numTrain); }); 
+  lck.unlock();
+
+  // Traversée 
+  {
+    std::lock_guard<std::mutex> lk(printMtx);
+    cout << "Train n° " << numTrain << " circule de A vers B  >>>>>> " << endl;
+  }
+  
+  this_thread::sleep_for(chrono::milliseconds(rand() % 100));
+
+  // Sortie
+  {
+    std::lock_guard<std::mutex> lk(printMtx);
+    cout << "Train n° " << numTrain << " quitte le tronçon de voie unique " << endl;
+  }
+  
+  // Signal au contrôleur
+  lck.lock();
+  ctrl.controloutEnB(numTrain);
+  lck.unlock();
   cv.notify_all();
 }
 
-// TrainBA 
+// TrainBA : Circule de B vers A
 void circuleBA(int numTrain){
-  std::cout << "Train n° " << numTrain << " arrive en B vers A " << endl;
-  this_thread::sleep_for(chrono::milliseconds(rand() % 1000) );
-  std::unique_lock<std::mutex> lck(mtx);
-  cv.wait(lck,[numTrain]{return ctrl.controlinEnB(numTrain);}); // ATTENTE D'AUTORISATION DE CIRCULER
-  lck.unlock();
-  // DEBUT DU PARCOURSs B->A
-  std::cout << "Train n° "<< numTrain << " circule de B vers A  <<<<<<<<" << endl;
-  this_thread::sleep_for(chrono::milliseconds(rand() % 100) );
+
+  {
+    std::lock_guard<std::mutex> lk(printMtx);
+    cout << "Train n° " << numTrain << " arrive en B vers A " << endl;
+  }
+
+  this_thread::sleep_for(chrono::milliseconds(rand() % 1000));
   
-  // FIN DU PARCOURS B->A
-  std::cout << "Train n° " << numTrain << " quitte le tronçon de voie unique " << endl;
-   lck.lock();
-  ctrl.controloutEnA(numTrain);   // SIGNAL DE SORTIE AU CONTROLEUR
-   lck.unlock();
+  // Demande d'accès
+  std::unique_lock<std::mutex> lck(mtx);
+  cv.wait(lck, [numTrain]{ return ctrl.controlinEnB(numTrain); }); 
+  lck.unlock();
+
+  // Traversée 
+  {
+    std::lock_guard<std::mutex> lk(printMtx);
+    cout << "Train n° " << numTrain << " circule de B vers A  <<<<<<<<" << endl;
+  }
+
+  this_thread::sleep_for(chrono::milliseconds(rand() % 100));
+  
+  // Sortie 
+  {
+    std::lock_guard<std::mutex> lk(printMtx);
+    cout << "Train n° " << numTrain << " quitte le tronçon de voie unique " << endl;
+  }
+  
+  // Signal au contrôleur
+  lck.lock();
+  ctrl.controloutEnA(numTrain); 
+  lck.unlock();
   cv.notify_all();
 }
 
@@ -52,16 +89,14 @@ int main(){
   std::thread trainsAB[nbr];
   std::thread trainsBA[nbr];
 
-  // INITALISE TRAINS ET CONTROLEUR
   for (int i = 1; i < nbr; i++){
     trainsAB[i] = std::thread(circuleAB, i);
-    trainsBA[i] = std::thread(circuleBA, -i);
+    trainsBA[i] = std::thread(circuleBA, -i); 
   }
-// JOIN DES THREADS 
+
   for (int i = 1; i < nbr; i++) {
     if (trainsAB[i].joinable()) trainsAB[i].join(); 
     if (trainsBA[i].joinable()) trainsBA[i].join();   
   }
   return 0;
 }
-
